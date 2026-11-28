@@ -433,7 +433,6 @@ class LatexHighlighter(QSyntaxHighlighter):
         colors = THEMES.get(theme, THEMES["Dark"])
         self.rules = []
         for key, patterns in {
-            "comment": [r"%.*$"],
             "command": [r"\\[A-Za-z@]+", r"\\."],
             "environment": [r"\\(?:begin|end)\s*\{[^}]*\}"],
             "keyword": [
@@ -442,6 +441,7 @@ class LatexHighlighter(QSyntaxHighlighter):
             "math": [r"\$[^$]*\$", r"\\\[.*?\\\]", r"\\\(.*?\\\)"],
             "option": [r"\[[^\]]*\]"],
             "brace": [r"[{}]"],
+            "comment": [r"%.*$"],
         }.items():
             fmt = QTextCharFormat()
             fmt.setForeground(QColor(colors[key]))
