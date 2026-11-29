@@ -19,6 +19,8 @@ Execute `which tex-writer-studio` to see where it was installed, probably in `/h
 ### With pipx (recommended for desktop applications)
 
 ```bash
+py -m pip install --user pipx
+py -m pipx ensurepath
 pipx install tex_writer_studio
 ```
 
