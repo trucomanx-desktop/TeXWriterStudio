@@ -48,6 +48,15 @@ CONFIG_PATH = os.path.join(CONFIG_DIRECTORY, "config.json")
 CODES_DIRECTORY = os.path.join(CONFIG_DIRECTORY, "codes")
 TEMPLATES_DIRECTORY = os.path.join(CONFIG_DIRECTORY, "templates")
 
+
+def read_tex_file(path):
+    """Read UTF-8 TeX files, falling back to Windows-1252 for legacy sources."""
+    data = Path(path).read_bytes()
+    try:
+        return data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return data.decode("cp1252", errors="replace")
+
 def initialize_user_resources():
     """Seed per-user code snippets and templates from packaged resources when empty."""
     os.makedirs(CONFIG_DIRECTORY, exist_ok=True)
@@ -2283,7 +2292,7 @@ class MainWindow(QMainWindow):
                     self.remove_empty_untitled_tabs(exclude=ed)
                     self.source_tabs.setCurrentWidget(ed)
                     return ed
-            file_text = Path(resolved).read_text(encoding="utf-8")
+            file_text = read_tex_file(resolved)
             self.remember_open_directory(resolved)
             self.remove_empty_untitled_tabs()
             ed = self.add_editor(resolved, file_text)
@@ -2420,7 +2429,7 @@ class MainWindow(QMainWindow):
                 if answer == QMessageBox.Yes:
                     try:
                         self.source_tabs.setCurrentWidget(ed)
-                        ed.setPlainText(Path(path).read_text(encoding="utf-8"))
+                        ed.setPlainText(read_tex_file(path))
                         ed.document().setModified(False)
                         self.update_tab_label(ed)
                         self.status.showMessage(
