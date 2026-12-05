@@ -2622,6 +2622,13 @@ class MainWindow(QMainWindow):
     def compile_finished(self, code, status):
         self.log.appendPlainText(ui_text("log_compile_finished_template", code=code))
         self.collect_build_errors()
+        errors = sum(
+            1 for index in range(self.error_list.count())
+            if not self.error_list.item(index).data(Qt.UserRole + 1)
+        )
+        warnings = self.error_list.count() - errors
+        if errors:
+            self.work_tabs.setCurrentWidget(self.work_tabs.widget(1))
         pdf = str(Path(self.compiling_main_file).with_suffix(".pdf"))
         if code == 0 and Path(pdf).exists():
             resolved_pdf = str(Path(pdf).resolve())
@@ -2631,11 +2638,16 @@ class MainWindow(QMainWindow):
             self.pdf_window.load_pdf(pdf)
             self.show_pdf()
             self.status.showMessage(ui_text("status_compile_success"), 5000)
+            result = "Compilation completed."
         else:
-            self.work_tabs.setCurrentWidget(self.work_tabs.widget(1))
-            self.status.showMessage(
-                ui_text("status_compile_errors"), 7000
-            )
+            self.status.showMessage(ui_text("status_compile_errors"), 7000)
+            result = f"Compilation failed (exit code {code})."
+
+        report = f"{result}\n\nErrors: {errors}\nWarnings: {warnings}"
+        if errors:
+            QMessageBox.warning(self, "Compilation report", report)
+        else:
+            QMessageBox.information(self, "Compilation report", report)
 
     def collect_build_errors(self):
         """Extract clickable file/line diagnostics from common LaTeX log formats."""
@@ -2705,6 +2717,7 @@ class MainWindow(QMainWindow):
             )
         )
         item.setData(Qt.UserRole, (str(resolved), line))
+        item.setData(Qt.UserRole + 1, warning)
         item.setForeground(QColor("#569cd6" if warning else "#f14c4c"))
         self.error_list.addItem(item)
 
