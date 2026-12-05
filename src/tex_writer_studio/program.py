@@ -2640,11 +2640,19 @@ class MainWindow(QMainWindow):
         seen = set()
         file_line_error = re.compile(r"^(.+?):(\d+):\s*(.+?)\s*$")
         latex_line = re.compile(r"^l\.(\d+)\s*(.*)$")
+        latex_warning = re.compile(
+            r"^(?:LaTeX|Package .+?|Class .+?) Warning: (.+?) on input line (\d+)\.?$"
+        )
         for line in lines:
             match = file_line_error.match(line.strip())
             if match:
                 message = match.group(3)
                 normalized = message.lower()
+                if "warning" in normalized:
+                    self.add_build_error(
+                        match.group(1), int(match.group(2)), message, seen, warning=True
+                    )
+                    continue
                 if any(word in normalized for word in (
                     "error", "undefined", "missing", "runaway", "emergency",
                     "fatal", "not found", "cannot",
@@ -2652,6 +2660,16 @@ class MainWindow(QMainWindow):
                     self.add_build_error(match.group(1), int(match.group(2)), message, seen)
                 continue
             stripped = line.strip()
+            warning = latex_warning.match(stripped)
+            if warning:
+                self.add_build_error(
+                    self.compiling_main_file,
+                    int(warning.group(2)),
+                    warning.group(1),
+                    seen,
+                    warning=True,
+                )
+                continue
             if stripped.startswith("!"):
                 pending_message = stripped.lstrip("! ") or "LaTeX error"
             elif pending_message:
@@ -2662,14 +2680,14 @@ class MainWindow(QMainWindow):
                     )
                     pending_message = None
 
-    def add_build_error(self, source_path, line, message, seen):
+    def add_build_error(self, source_path, line, message, seen, warning=False):
         if not source_path:
             return
         resolved = Path(source_path)
         if not resolved.is_absolute():
             resolved = Path(self.compiling_main_file).parent / resolved
         resolved = resolved.resolve()
-        key = (str(resolved), line, message)
+        key = (str(resolved), line, message, warning)
         if key in seen:
             return
         seen.add(key)
@@ -2682,6 +2700,7 @@ class MainWindow(QMainWindow):
             )
         )
         item.setData(Qt.UserRole, (str(resolved), line))
+        item.setForeground(QColor("#569cd6" if warning else "#f14c4c"))
         self.error_list.addItem(item)
 
     def show_build_error_menu(self, position):
