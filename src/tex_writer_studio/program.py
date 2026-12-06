@@ -450,7 +450,9 @@ class LatexHighlighter(QSyntaxHighlighter):
             "math": [r"\$[^$]*\$", r"\\\[.*?\\\]", r"\\\(.*?\\\)"],
             "option": [r"\[[^\]]*\]"],
             "brace": [r"[{}]"],
-            "comment": [r"%.*$"],
+            # A percent preceded by an odd number of backslashes is escaped
+            # (for example, ``\%``) and must not start a comment.
+            "comment": [r"(?<!\\)(?:\\\\)*%.*$"],
         }.items():
             fmt = QTextCharFormat()
             fmt.setForeground(QColor(colors[key]))
