@@ -500,6 +500,7 @@ class CodeEditor(QPlainTextEdit):
         self.settings = settings
         self.setAcceptDrops(True)
         self.search_highlight_selections = []
+        self._search_selection = None
         self._bracket_selections = []
         self._selected_occurrence_selections = []
         self._current_line_selections = []
@@ -696,8 +697,13 @@ class CodeEditor(QPlainTextEdit):
             return
         document = self.document()
         cursor = QTextCursor(document)
+        flags = (
+            QTextDocument.FindCaseSensitively
+            if self._search_selection == (selected_text, True)
+            else QTextDocument.FindFlags()
+        )
         while True:
-            cursor = document.find(selected_text, cursor)
+            cursor = document.find(selected_text, cursor, flags)
             if cursor.isNull():
                 break
             selection = QTextEdit.ExtraSelection()
@@ -2154,6 +2160,7 @@ class MainWindow(QMainWindow):
         if match.isNull():
             self.status.showMessage(ui_text("search_not_found"), 4000)
             return
+        editor._search_selection = (text, case_sensitive)
         editor.setTextCursor(match)
         editor.setFocus()
 
