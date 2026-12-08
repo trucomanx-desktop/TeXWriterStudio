@@ -4,6 +4,29 @@ A simple LaTeX editor and PDF compiler with live source-to-document navigation.
 
 ![logo](screenshot.png)
 
+## 0. Prerequisites
+
+To install `pdflatex` and update the necessary packages, run these commands.
+
+### Ubuntu
+
+```
+sudo apt update
+sudo apt install texlive-latex-base
+```
+
+### Windows
+
+```
+winget install MiKTeX.MiKTeX
+```
+
+Close the terminal window, open a new terminal, and execute.
+
+```
+miktex packages update
+```
+
 ## 1. Installing
 
 To install the package from [PyPI](https://pypi.org/project/tex_writer_studio/), follow the instructions below:
