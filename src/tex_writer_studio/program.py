@@ -24,7 +24,7 @@ from PyQt5.QtGui import (
 from PyQt5.QtWidgets import (
     QApplication, QCheckBox, QColorDialog, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QFontComboBox, QHBoxLayout, QLabel,
     QMainWindow, QInputDialog, QMessageBox, QPlainTextEdit, QLineEdit, QListWidget, QListWidgetItem, QScrollArea, QSpinBox, QSplitter,
-    QTabWidget, QTabBar, QTextEdit, QToolBar, QVBoxLayout, QWidget, QAction, QStatusBar, QSizePolicy, QMenu,
+    QTabWidget, QTabBar, QTextEdit, QToolBar, QVBoxLayout, QWidget, QAction, QStatusBar, QSizePolicy, QMenu, QProgressBar,
 )
 
 import tex_writer_studio.about as about
@@ -1669,6 +1669,13 @@ class MainWindow(QMainWindow):
         self.setCentralWidget(split)
         self.status = QStatusBar()
         self.setStatusBar(self.status)
+        self.compile_progress = QProgressBar()
+        self.compile_progress.setRange(0, 0)
+        self.compile_progress.setTextVisible(False)
+        self.compile_progress.setFixedWidth(140)
+        self.compile_progress.setAccessibleName(ui_text("status_compiling"))
+        self.compile_progress.hide()
+        self.status.addPermanentWidget(self.compile_progress)
         self.pdf_window.canvas.clicked.connect(self.pdf_clicked)
         self.create_actions()
         self.create_actions_codes()
@@ -2626,9 +2633,11 @@ class MainWindow(QMainWindow):
         )
         self.process.finished.connect(self.compile_finished)
         self.process.start("/bin/sh", ["-lc", run_cmd])
+        self.compile_progress.show()
         self.status.showMessage(ui_text("status_compiling"))
 
     def compile_finished(self, code, status):
+        self.compile_progress.hide()
         self.log.appendPlainText(ui_text("log_compile_finished_template", code=code))
         self.collect_build_errors()
         errors = sum(
