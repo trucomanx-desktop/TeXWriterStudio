@@ -24,7 +24,7 @@ from PyQt5.QtGui import (
 from PyQt5.QtWidgets import (
     QApplication, QCheckBox, QColorDialog, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QFontComboBox, QHBoxLayout, QLabel,
     QMainWindow, QInputDialog, QMessageBox, QPlainTextEdit, QLineEdit, QListWidget, QListWidgetItem, QScrollArea, QSpinBox, QSplitter,
-    QTabWidget, QTabBar, QTextEdit, QToolBar, QVBoxLayout, QWidget, QAction, QStatusBar, QSizePolicy, QMenu, QProgressBar,
+    QTabWidget, QTabBar, QTextEdit, QToolBar, QVBoxLayout, QGridLayout, QWidget, QAction, QStatusBar, QSizePolicy, QMenu, QProgressBar,
 )
 
 import tex_writer_studio.about as about
@@ -1669,13 +1669,27 @@ class MainWindow(QMainWindow):
         self.setCentralWidget(split)
         self.status = QStatusBar()
         self.setStatusBar(self.status)
+        progress_container = QWidget()
+        progress_layout = QGridLayout(progress_container)
+        progress_layout.setContentsMargins(0, 0, 0, 0)
+        progress_layout.setSpacing(0)
         self.compile_progress = QProgressBar()
         self.compile_progress.setRange(0, 0)
         self.compile_progress.setTextVisible(False)
-        self.compile_progress.setFixedWidth(140)
+        self.compile_progress.setFixedWidth(360)
         self.compile_progress.setAccessibleName(ui_text("status_compiling"))
         self.compile_progress.hide()
-        self.status.addPermanentWidget(self.compile_progress)
+        self.compile_text = QLabel(ui_text("status_compiling"))
+        self.compile_text.setAlignment(Qt.AlignCenter)
+        self.compile_text.setStyleSheet(
+            "QLabel { color: #202020; background: rgba(255, 255, 255, 190); "
+            "padding: 0 4px; border-radius: 2px; }"
+        )
+        self.compile_text.hide()
+        progress_layout.addWidget(self.compile_progress, 0, 0)
+        progress_layout.addWidget(self.compile_text, 0, 0, Qt.AlignCenter)
+        progress_container.setFixedSize(360, 24)
+        self.status.addPermanentWidget(progress_container)
         self.pdf_window.canvas.clicked.connect(self.pdf_clicked)
         self.create_actions()
         self.create_actions_codes()
@@ -2626,17 +2640,28 @@ class MainWindow(QMainWindow):
         self.process = QProcess(self)
         self.process.setWorkingDirectory(str(out))
         self.process.setProcessChannelMode(QProcess.MergedChannels)
-        self.process.readyReadStandardOutput.connect(
-            lambda: self.log.insertPlainText(
-                bytes(self.process.readAllStandardOutput()).decode(errors="replace")
-            )
-        )
+        self.process.readyReadStandardOutput.connect(self.update_compile_output)
         self.process.finished.connect(self.compile_finished)
         self.process.start("/bin/sh", ["-lc", run_cmd])
+        self.compile_text.setText(ui_text("status_compiling"))
+        self.compile_text.show()
+        self.compile_text.raise_()
         self.compile_progress.show()
         self.status.showMessage(ui_text("status_compiling"))
 
+    def update_compile_output(self):
+        output = bytes(self.process.readAllStandardOutput()).decode(errors="replace")
+        self.log.insertPlainText(output)
+        lines = [line.strip() for line in output.splitlines() if line.strip()]
+        if lines:
+            latest = lines[-1]
+            self.compile_text.setText(
+                latest if len(latest) <= 45 else latest[:42] + "..."
+            )
+            self.compile_progress.setToolTip(latest)
+
     def compile_finished(self, code, status):
+        self.compile_text.hide()
         self.compile_progress.hide()
         self.log.appendPlainText(ui_text("log_compile_finished_template", code=code))
         self.collect_build_errors()
