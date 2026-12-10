@@ -2900,22 +2900,22 @@ def main():
     
     signal.signal(signal.SIGINT, signal.SIG_DFL)
        
-    ensure_mime_type("tex", "text/x-tex", "LaTeX document")
     icon_path = resource_path("icons", "logo.png")
     extras = "MimeType=text/x-tex;"
-    keywords="writing;latex;editor"
-    directory_name     = "ResearchTools"
-    directory_basename = "research-tools"
-    directory_longname = "Scientific research"
-    directory_comment  = "Tools for Writing and Research Support"
-    categories=f"Education;{directory_name};"
+    ensure_mime_type("tex", "text/x-tex", "LaTeX document")
+    keywords=";".join(about.__keywords__)
+    
+    directory_name     = about.__desktop_directory_name__
+    directory_longname = about.__desktop_directory_longname__
+    directory_comment  = about.__desktop_directory_comment__
+    categories         = about.__desktop_categories__
     
     create_desktop_directory(   directory_name = directory_name,
                                 long_name = directory_longname,
-                                comment = directory_comment   )
+                                comment = directory_comment )
     
     create_desktop_menu(    directory_name = directory_name,
-                            basename = directory_basename  )
+                            basename = directory_name  )
     
     create_desktop_file(os.path.join("~",".local","share","applications"), 
                         program_name=about.__program_name__,
@@ -2932,7 +2932,7 @@ def main():
                                         overwrite = True)
             
             create_desktop_menu(directory_name = directory_name,
-                                basename = directory_basename,
+                                basename = directory_name,
                                 overwrite = True )
             
             create_desktop_file(os.path.join("~",".config","autostart"), 
@@ -2943,6 +2943,7 @@ def main():
                                 categories=categories,
                                 icon_path=icon_path)
             return
+        
         if sys.argv[n] == "--applications":
             create_desktop_directory(   directory_name = directory_name,
                                         long_name = directory_longname,
@@ -2950,7 +2951,7 @@ def main():
                                         overwrite = True)
             
             create_desktop_menu(directory_name = directory_name,
-                                basename = directory_basename,
+                                basename = directory_name,
                                 overwrite = True )
             
             create_desktop_file(os.path.join("~",".local","share","applications"), 

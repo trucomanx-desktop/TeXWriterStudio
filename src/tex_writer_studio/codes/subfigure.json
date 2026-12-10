@@ -1,0 +1,7 @@
+{
+    "icon": "subfigure.png",
+    "name": "Sub figure",
+    "tooltip": "Insert LaTeX subfigure code",
+    "shortcut": null,
+    "code": "%\\usepackage{caption}\n%\\usepackage{subcaption}\n%\n\\begin{figure}\n    \\centering\n    %\n    \\begin{subfigure}[b]{0.45\\linewidth}\n        \\centering\n        \\includegraphics[width=\\linewidth]{path/to/graph1}\n        \\caption{Text caption 1}\n        \\label{fig:{{UUID}}:1}\n    \\end{subfigure}\n    %\n    \\hfill\n    %\n    \\begin{subfigure}[b]{0.45\\linewidth}\n        \\centering\n        \\includegraphics[width=\\linewidth]{path/to/graph2}\n        \\caption{Text caption 2}\n        \\label{fig:{{UUID}}:2}\n    \\end{subfigure}\n    %\n    \\caption{Three simple graphs}\n    \\label{fig:{{UUID}}}\n\\end{figure}\n"
+}
