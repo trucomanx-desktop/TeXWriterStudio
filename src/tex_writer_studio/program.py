@@ -2715,7 +2715,8 @@ class MainWindow(QMainWindow):
     def activate_editor(self):
         if not setting_enabled(self.settings, "activate_editor_on_pdf_click"):
             return
-        self.showNormal()
+        if self.isMinimized():
+            self.setWindowState(self.windowState() & ~Qt.WindowMinimized)
         self.raise_()
         self.activateWindow()
 
