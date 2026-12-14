@@ -105,6 +105,7 @@ DEFAULT_CONTENT = {
     "theme": "Dark",
     "pdf_zoom": 1.0,
     "bibliography_backend": "none",
+    "terminal_history_size": 100,
     "ui": {
         "about_ok": "OK",
         "window_title": about.__program_name__,
@@ -1117,6 +1118,54 @@ class PdfWindow(QMainWindow):
             super().wheelEvent(e)
 
 
+class CommandHistoryInput(QLineEdit):
+    """Line edit with shell-style up/down command history navigation."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.history = []
+        self.history_index = None
+        self.history_draft = ""
+        self.textEdited.connect(self._reset_history_navigation)
+
+    def _reset_history_navigation(self, _text):
+        self.history_index = None
+
+    def add_history_entry(self, command, limit):
+        command = command.strip()
+        if not command:
+            return
+        if not self.history or self.history[-1] != command:
+            self.history.append(command)
+        limit = max(0, int(limit))
+        if limit == 0:
+            self.history.clear()
+        elif len(self.history) > limit:
+            del self.history[:-limit]
+        self.history_index = None
+
+    def keyPressEvent(self, event):
+        if event.key() == Qt.Key_Up and self.history:
+            if self.history_index is None:
+                self.history_draft = self.text()
+                self.history_index = len(self.history)
+            if self.history_index > 0:
+                self.history_index -= 1
+                self.setText(self.history[self.history_index])
+            event.accept()
+            return
+        if event.key() == Qt.Key_Down and self.history_index is not None:
+            if self.history_index < len(self.history) - 1:
+                self.history_index += 1
+                self.setText(self.history[self.history_index])
+            else:
+                self.history_index = None
+                self.setText(self.history_draft)
+            event.accept()
+            return
+        super().keyPressEvent(event)
+
+
 class TerminalWidget(QWidget):
     """Persistent Bash command prompt with modular right-click actions."""
 
@@ -1182,7 +1231,7 @@ class TerminalWidget(QWidget):
         prompt = QLabel(ui_text("terminal_prompt"))
         prompt.setStyleSheet("color:#23d18b;font-weight:bold")
         row.addWidget(prompt)
-        self.input = QLineEdit()
+        self.input = CommandHistoryInput()
         self.input.setPlaceholderText(ui_text("terminal_input_placeholder"))
         self.input.setToolTip(ui_text("terminal_input_tooltip"))
         self.input.returnPressed.connect(self.submit)
@@ -1222,6 +1271,9 @@ class TerminalWidget(QWidget):
     def run_command(self, command):
         if not command.strip():
             return
+        self.input.add_history_entry(
+            command, CONFIG.get("terminal_history_size", 100)
+        )
         if not self.process or self.process.state() == QProcess.NotRunning:
             self.start_shell()
         self.append_text(
