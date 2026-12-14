@@ -2676,6 +2676,11 @@ class MainWindow(QMainWindow):
         self.pdf_window.raise_()
         self.pdf_window.activateWindow()
 
+    def activate_editor(self):
+        self.showNormal()
+        self.raise_()
+        self.activateWindow()
+
     def compile(self):
         if not self.main_file:
             current_editor = self.editor
@@ -2936,6 +2941,7 @@ class MainWindow(QMainWindow):
                 ed.go_to(int(m.group(2)), int(m.group(3) or 1))
                 ed.flash_current_line()
                 self.work_tabs.setCurrentWidget(self.source_tabs)
+                self.activate_editor()
             self.status.showMessage(
                 ui_text(
                     "status_synctex_pdf_to_source_template",
@@ -2985,7 +2991,7 @@ class MainWindow(QMainWindow):
         if m:
             if self.pdf_window.pdf_path != str(Path(pdf).resolve()):
                 self.pdf_window.load_pdf(pdf)
-            self.show_pdf()
+            self.activate_pdf()
             self.pdf_window.go_position(
                 int(m.group(1)), float(m.group(2)), float(m.group(3))
             )
