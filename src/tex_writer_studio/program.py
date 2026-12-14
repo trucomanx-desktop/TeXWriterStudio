@@ -95,6 +95,8 @@ DEFAULT_CONTENT = {
     "current_line_color": "#808080",
     "current_line_intensity": 10,
     "flash_duration_ms": 720,
+    "activate_editor_on_pdf_click": True,
+    "activate_pdf_on_editor_click": True,
     "command": "pdflatex -synctex=1 -interaction=nonstopmode -file-line-error %filename%",
     "passes": 1,
     "auto_save": True,
@@ -154,6 +156,8 @@ DEFAULT_CONTENT = {
         "settings_current_line_intensity": "Intensity",
         "settings_percent_suffix": " %",
         "settings_flash_pdf_line": "Flash the source line after a PDF jump",
+        "settings_activate_editor_on_pdf_click": "Bring the editor forward when navigating from the PDF",
+        "settings_activate_pdf_on_editor_click": "Bring the PDF forward when navigating from the editor",
         "settings_flash_duration": "Duration",
         "settings_milliseconds_suffix": " ms",
         "settings_color_editor_bg": "Editor background",
@@ -1515,6 +1519,18 @@ class SettingsDialog(QDialog):
         self.flash_pdf_source_line.setChecked(
             setting_enabled(settings, "flash_pdf_source_line")
         )
+        self.activate_editor_on_pdf_click = QCheckBox(
+            ui_text("settings_activate_editor_on_pdf_click")
+        )
+        self.activate_editor_on_pdf_click.setChecked(
+            setting_enabled(settings, "activate_editor_on_pdf_click")
+        )
+        self.activate_pdf_on_editor_click = QCheckBox(
+            ui_text("settings_activate_pdf_on_editor_click")
+        )
+        self.activate_pdf_on_editor_click.setChecked(
+            setting_enabled(settings, "activate_pdf_on_editor_click")
+        )
         self.flash_duration = QSpinBox()
         self.flash_duration.setRange(200, 5000)
         self.flash_duration.setSingleStep(100)
@@ -1548,6 +1564,8 @@ class SettingsDialog(QDialog):
         flash_options.addWidget(self.flash_duration)
         flash_options.addStretch(1)
         form.addRow("", flash_options)
+        form.addRow("", self.activate_editor_on_pdf_click)
+        form.addRow("", self.activate_pdf_on_editor_click)
         self.highlight_current_line.toggled.connect(
             self.current_line_color_button.setEnabled
         )
@@ -1610,6 +1628,14 @@ class SettingsDialog(QDialog):
         )
         self.s.setValue("highlight_current_line", self.highlight_current_line.isChecked())
         self.s.setValue("flash_pdf_source_line", self.flash_pdf_source_line.isChecked())
+        self.s.setValue(
+            "activate_editor_on_pdf_click",
+            self.activate_editor_on_pdf_click.isChecked(),
+        )
+        self.s.setValue(
+            "activate_pdf_on_editor_click",
+            self.activate_pdf_on_editor_click.isChecked(),
+        )
         self.s.setValue("current_line_color", self.current_line_color.name())
         self.s.setValue("current_line_intensity", self.current_line_intensity.value())
         self.s.setValue("flash_duration_ms", self.flash_duration.value())
@@ -2673,10 +2699,13 @@ class MainWindow(QMainWindow):
 
     def activate_pdf(self):
         self.pdf_window.show()
-        self.pdf_window.raise_()
-        self.pdf_window.activateWindow()
+        if setting_enabled(self.settings, "activate_pdf_on_editor_click"):
+            self.pdf_window.raise_()
+            self.pdf_window.activateWindow()
 
     def activate_editor(self):
+        if not setting_enabled(self.settings, "activate_editor_on_pdf_click"):
+            return
         self.showNormal()
         self.raise_()
         self.activateWindow()
