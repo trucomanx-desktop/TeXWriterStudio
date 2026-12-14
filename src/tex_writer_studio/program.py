@@ -1196,6 +1196,8 @@ class TerminalWidget(QWidget):
         self.cwd = str(Path.cwd())
         self._fmt = QTextCharFormat()
         self._ansi_tail = ""
+        self._completion_markers = []
+        self._completion_tail = ""
         self.setMinimumHeight(110)
         self.setToolTip(ui_text("terminal_tooltip"))
         layout = QVBoxLayout(self)
@@ -1230,6 +1232,8 @@ class TerminalWidget(QWidget):
         row = QHBoxLayout()
         prompt = QLabel(ui_text("terminal_prompt"))
         prompt.setStyleSheet("color:#23d18b;font-weight:bold")
+        self.prompt = prompt
+        self._prompt_text = ui_text("terminal_prompt")
         row.addWidget(prompt)
         self.input = CommandHistoryInput()
         self.input.setPlaceholderText(ui_text("terminal_input_placeholder"))
@@ -1248,6 +1252,9 @@ class TerminalWidget(QWidget):
         if self.process and self.process.state() != QProcess.NotRunning:
             self.process.kill()
             self.process.waitForFinished(1000)
+        self._completion_markers.clear()
+        self._completion_tail = ""
+        self._set_prompt_running(False)
         self.process = QProcess(self)
         self.process.setWorkingDirectory(self.cwd)
         self.process.setProcessChannelMode(QProcess.MergedChannels)
@@ -1279,13 +1286,50 @@ class TerminalWidget(QWidget):
         self.append_text(
             ui_text("terminal_command_echo", command=command), QColor("#29b8db")
         )
-        self.process.write((command + "\n").encode("utf-8"))
+        marker = f"__TWS_COMMAND_DONE_{uuid.uuid4().hex}__"
+        self._completion_markers.append(marker)
+        self._set_prompt_running(True)
+        marker_command = f"printf '%s\\n' '{marker}'\n"
+        self.process.write((command + "\n" + marker_command).encode("utf-8"))
+
+    def _set_prompt_running(self, running):
+        if running:
+            self.prompt.setText("■")
+            self.prompt.setStyleSheet("color:#f14c4c;font-weight:bold")
+        else:
+            self.prompt.setText(self._prompt_text)
+            self.prompt.setStyleSheet("color:#23d18b;font-weight:bold")
+
+    def _consume_completion_markers(self, data):
+        self._completion_tail += data
+        while self._completion_markers:
+            marker = self._completion_markers[0]
+            marker_position = self._completion_tail.find(marker)
+            if marker_position < 0:
+                keep = max(len(item) for item in self._completion_markers) - 1
+                safe_length = max(0, len(self._completion_tail) - keep)
+                if safe_length:
+                    self._render_output(self._completion_tail[:safe_length])
+                    self._completion_tail = self._completion_tail[safe_length:]
+                return
+            self._render_output(self._completion_tail[:marker_position])
+            self._completion_tail = self._completion_tail[
+                marker_position + len(marker):
+            ]
+            self._completion_markers.pop(0)
+        if self._completion_tail:
+            self._render_output(self._completion_tail)
+            self._completion_tail = ""
+        self._set_prompt_running(False)
+
+    def _render_output(self, text):
+        self.render_ansi(self._ansi_tail + text)
 
     def read_output(self):
         data = bytes(self.process.readAllStandardOutput()).decode(
             "utf-8", errors="replace"
         )
-        self.render_ansi(self._ansi_tail + data)
+        self._consume_completion_markers(data)
 
     def render_ansi(self, text):
         cursor = self.output.textCursor()
@@ -1377,6 +1421,11 @@ class TerminalWidget(QWidget):
             )
 
     def shell_finished(self, code, status):
+        if self._completion_tail:
+            self._render_output(self._completion_tail)
+            self._completion_tail = ""
+        self._completion_markers.clear()
+        self._set_prompt_running(False)
         self.append_text(
             ui_text("terminal_shell_exit", code=code), QColor("#e5e510")
         )
