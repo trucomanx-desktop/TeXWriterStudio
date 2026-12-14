@@ -1270,6 +1270,11 @@ class TerminalWidget(QWidget):
         else:
             self.append_text(ui_text("terminal_start_error"), QColor("#f14c4c"))
 
+    @staticmethod
+    def current_directory_command():
+        """Return the command that prints the current directory on this OS."""
+        return "cmd.exe /c cd" if sys.platform == "win32" else "pwd"
+
     def submit(self):
         command = self.input.text()
         self.input.clear()
@@ -1812,6 +1817,7 @@ class MainWindow(QMainWindow):
             self.open_file(p)
         initial_cwd = Path(self.main_file).parent if self.main_file else Path.cwd()
         self.terminal.start_shell(initial_cwd)
+        self.terminal.run_command(self.terminal.current_directory_command())
 
     @property
     def editor(self):
