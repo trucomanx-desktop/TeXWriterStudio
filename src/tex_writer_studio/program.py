@@ -2694,11 +2694,20 @@ class MainWindow(QMainWindow):
             self.status.showMessage(ui_text("status_settings_applied"), 2500)
 
     def show_pdf(self):
+        if self.main_file:
+            pdf = str(Path(self.main_file).with_suffix(".pdf"))
+            if Path(pdf).is_file():
+                resolved_pdf = str(Path(pdf).resolve())
+                if (
+                    self.pdf_window.pdf_path != resolved_pdf
+                    or self.pdf_window.document is None
+                ):
+                    self.pdf_window.load_pdf(pdf)
         if not self.pdf_window.isVisible():
             self.pdf_window.show()
 
     def activate_pdf(self):
-        self.pdf_window.show()
+        self.show_pdf()
         if setting_enabled(self.settings, "activate_pdf_on_editor_click"):
             self.pdf_window.raise_()
             self.pdf_window.activateWindow()
