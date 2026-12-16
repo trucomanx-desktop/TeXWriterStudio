@@ -1010,7 +1010,6 @@ class EditorWithGutter(CodeEditor):
                 < current.selectionEnd()
             ):
                 self.setTextCursor(cursor)
-            self.emit_right_click_position()
             self.build_context_menu().exec_(self.viewport().mapToGlobal(event.pos()))
             event.accept()
             return

@@ -1,0 +1,7 @@
+{
+    "icon":"comment.svg",
+    "name":"Comment",
+    "tooltip":"Insert an environment comment code",
+    "shortcut": null,
+    "code":"%%\\usepackage{comment}\n\\begin{comment}\n\n\\end{comment}\n"
+}
