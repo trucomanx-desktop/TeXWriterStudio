@@ -1835,9 +1835,6 @@ class MainWindow(QMainWindow):
             self.code_toolbar.setOrientation(Qt.Vertical)
             self.settings.setValue("toolbar_state", self.saveState())
             self.settings.setValue("code_toolbar_position_initialized", True)
-        self._sync_timer = QTimer(self)
-        self._sync_timer.setSingleShot(True)
-        self._sync_timer.timeout.connect(self.sync_source_to_pdf)
         self.new_file()
         for p in sys.argv[1:]:
             self.open_file(p)
@@ -3009,7 +3006,6 @@ class MainWindow(QMainWindow):
         )
         if path:
             self._pending_position = (path, line, col)
-        self._sync_timer.start(250)
 
     def sync_source_to_pdf(self):
         if not hasattr(self, "_pending_position") or not self.main_file:
