@@ -113,6 +113,8 @@ DEFAULT_CONTENT = {
         "window_title": about.__program_name__,
         "editor_tooltip": "LaTeX source editor. Right-click for editing and SyncTeX actions.",
         "editor_go_to_pdf": "Go to this position in PDF",
+        "editor_add_comment": "Add % comment",
+        "editor_remove_comment": "Remove % comment",
         "cut": "Cut",
         "copy": "Copy",
         "paste": "Paste",
@@ -903,9 +905,83 @@ class EditorWithGutter(CodeEditor):
         menu = QMenu(self)
         self.add_clipboard_actions(menu)
         menu.addSeparator()
+        selected = self.textCursor().hasSelection()
+        add_comment = menu.addAction(ui_text("editor_add_comment"))
+        add_comment.setEnabled(selected)
+        add_comment.triggered.connect(self.add_percent_comment)
+        remove_comment = menu.addAction(ui_text("editor_remove_comment"))
+        remove_comment.setEnabled(selected)
+        remove_comment.triggered.connect(self.remove_percent_comment)
+        menu.addSeparator()
         jump = menu.addAction(ui_text("editor_go_to_pdf"))
         jump.triggered.connect(self.emit_right_click_position)
         return menu
+
+    def add_percent_comment(self):
+        self.edit_selected_lines_comment(add_marker=True)
+
+    def remove_percent_comment(self):
+        self.edit_selected_lines_comment(add_marker=False)
+
+    def edit_selected_lines_comment(self, add_marker):
+        cursor = self.textCursor()
+        if not cursor.hasSelection():
+            return
+
+        original_anchor, original_position = cursor.anchor(), cursor.position()
+        start, end = sorted((original_anchor, original_position))
+        first = self.document().findBlock(start)
+        last = self.document().findBlock(end)
+        if end > start and end == last.position():
+            last = last.previous()
+
+        changes = []
+        block = first
+        while block.isValid() and block.position() <= last.position():
+            line = block.text()
+            first_non_whitespace = len(line) - len(line.lstrip())
+            has_comment = (
+                first_non_whitespace < len(line)
+                and line[first_non_whitespace] == "%"
+            )
+            if add_marker and not has_comment:
+                changes.append(
+                    (block.position() + first_non_whitespace, 1, "%")
+                )
+            elif not add_marker and has_comment:
+                changes.append(
+                    (block.position() + first_non_whitespace, -1, "")
+                )
+            block = block.next()
+
+        if not changes:
+            return
+
+        def shifted(position):
+            for at, delta, _ in changes:
+                if delta > 0 and position >= at:
+                    position += delta
+                elif delta < 0:
+                    if position >= at + 1:
+                        position -= 1
+                    elif position > at:
+                        position = at
+            return position
+
+        new_anchor = shifted(original_anchor)
+        new_position = shifted(original_position)
+        cursor.beginEditBlock()
+        for at, delta, inserted in reversed(changes):
+            cursor.setPosition(at)
+            if delta > 0:
+                cursor.insertText(inserted)
+            else:
+                cursor.movePosition(QTextCursor.Right, QTextCursor.KeepAnchor)
+                cursor.removeSelectedText()
+        cursor.endEditBlock()
+        cursor.setPosition(new_anchor)
+        cursor.setPosition(new_position, QTextCursor.KeepAnchor)
+        self.setTextCursor(cursor)
 
     def add_clipboard_actions(self, menu):
         selected = self.textCursor().hasSelection()
