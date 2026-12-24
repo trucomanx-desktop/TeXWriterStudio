@@ -46,7 +46,7 @@ license = "GPL-3.0-only WITH Classpath-Exception-2.0 OR BSD-3-Clause"
 license-files = ["LICENSE"]
 keywords = [{", ".join('"' + keyword + '"' for keyword in __keywords__)}]
 dependencies = [
-    "PyQt5>=5.15.9",
+    "PyQt5>=5.15.11",
     "PyMuPDF>=1.23"
 ]
 
