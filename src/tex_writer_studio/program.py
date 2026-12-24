@@ -118,7 +118,8 @@ DEFAULT_CONTENT = {
         "cut": "Cut",
         "copy": "Copy",
         "paste": "Paste",
-        "pdf_tooltip": "PDF preview. Use Ctrl + mouse wheel to change zoom.",
+        "pdf_tooltip": "PDF preview. Double-click to jump to the source; right-click for options. Use Ctrl + mouse wheel to change zoom.",
+        "pdf_context_go_to_source": "Go to source code",
         "pdf_window_title": "PDF Preview — SyncTeX",
         "pdf_zoom_hint": "Ctrl + mouse wheel: zoom",
         "pdf_zoom_status": "{pages} page(s) — Ctrl + mouse wheel to zoom",
@@ -1065,18 +1066,38 @@ class PdfCanvas(QWidget):
                 p.drawEllipse(int(x + mx) - 7, int(y + my) - 7, 14, 14)
             y += h + 24
 
-    def mousePressEvent(self, e):
-        y = e.pos().y() - 12
+    def page_position_at(self, pos):
+        y = pos.y() - 12
         for i, page in enumerate(self.pages):
             h = page.height()
             w = page.width()
             x = max(12, (self.width() - w) // 2)
-            if y >= 0 and y < h and x <= e.pos().x() <= x + w:
+            if y >= 0 and y < h and x <= pos.x() <= x + w:
                 # SyncTeX coordinates use PDF points from page top-left.
                 ps = self.page_sizes[i]
-                self.clicked.emit(i + 1, (e.pos().x() - x) * ps[0] / w, y * ps[1] / h)
-                return
+                return (i + 1, (pos.x() - x) * ps[0] / w, y * ps[1] / h)
             y -= h + 24
+
+    def mousePressEvent(self, e):
+        if e.button() == Qt.RightButton:
+            position = self.page_position_at(e.pos())
+            if position:
+                menu = QMenu(self)
+                action = menu.addAction(ui_text("pdf_context_go_to_source"))
+                action.triggered.connect(lambda: self.clicked.emit(*position))
+                menu.exec_(self.mapToGlobal(e.pos()))
+                e.accept()
+                return
+        super().mousePressEvent(e)
+
+    def mouseDoubleClickEvent(self, e):
+        if e.button() == Qt.LeftButton:
+            position = self.page_position_at(e.pos())
+            if position:
+                self.clicked.emit(*position)
+                e.accept()
+                return
+        super().mouseDoubleClickEvent(e)
 
     def wheelEvent(self, e):
         if e.modifiers() & Qt.ControlModifier:
