@@ -1083,6 +1083,14 @@ class PdfCanvas(QWidget):
             position = self.page_position_at(e.pos())
             if position:
                 menu = QMenu(self)
+                menu.setStyleSheet(
+                    "QMenu { background-color: #252526; color: #f1f1f1; "
+                    "border: 1px solid #555; padding: 4px; }"
+                    "QMenu::item { background-color: transparent; color: #f1f1f1; "
+                    "padding: 6px 24px; }"
+                    "QMenu::item:selected { background-color: #0e639c; color: #ffffff; }"
+                    "QMenu::item:disabled { color: #858585; }"
+                )
                 action = menu.addAction(ui_text("pdf_context_go_to_source"))
                 action.triggered.connect(lambda: self.clicked.emit(*position))
                 menu.exec_(self.mapToGlobal(e.pos()))
