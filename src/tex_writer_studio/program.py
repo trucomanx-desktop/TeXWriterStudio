@@ -120,6 +120,7 @@ DEFAULT_CONTENT = {
         "paste": "Paste",
         "pdf_tooltip": "PDF preview. Double-click to jump to the source; right-click for options. Use Ctrl + mouse wheel to change zoom.",
         "pdf_context_go_to_source": "Go to source code",
+        "pdf_context_open_external": "Open PDF in system viewer",
         "pdf_window_title": "PDF Preview — SyncTeX",
         "pdf_zoom_hint": "Ctrl + mouse wheel: zoom",
         "pdf_zoom_status": "{pages} page(s) — Ctrl + mouse wheel to zoom",
@@ -1019,6 +1020,7 @@ class EditorWithGutter(CodeEditor):
 
 class PdfCanvas(QWidget):
     clicked = pyqtSignal(int, float, float)
+    openPdfRequested = pyqtSignal()
     zoomChanged = pyqtSignal(float)
 
     def __init__(self):
@@ -1093,6 +1095,9 @@ class PdfCanvas(QWidget):
                 )
                 action = menu.addAction(ui_text("pdf_context_go_to_source"))
                 action.triggered.connect(lambda: self.clicked.emit(*position))
+                menu.addSeparator()
+                open_pdf = menu.addAction(ui_text("pdf_context_open_external"))
+                open_pdf.triggered.connect(self.openPdfRequested.emit)
                 menu.exec_(self.mapToGlobal(e.pos()))
                 e.accept()
                 return
@@ -1927,6 +1932,7 @@ class MainWindow(QMainWindow):
         progress_container.setFixedSize(360, 24)
         self.status.addPermanentWidget(progress_container)
         self.pdf_window.canvas.clicked.connect(self.pdf_clicked)
+        self.pdf_window.canvas.openPdfRequested.connect(self.open_pdf_external)
         self.create_actions()
         self.create_actions_codes()
         self.toolbar.setObjectName("mainToolbar")
@@ -3060,6 +3066,15 @@ class MainWindow(QMainWindow):
             ).stdout
         except (OSError, subprocess.TimeoutExpired):
             return ""
+
+    def open_pdf_external(self):
+        if not self.main_file:
+            return
+        pdf = Path(self.main_file).with_suffix(".pdf")
+        if not pdf.is_file():
+            self.status.showMessage(ui_text("status_compile_before_sync"), 5000)
+            return
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(pdf.resolve())))
 
     def pdf_clicked(self, page, x, y):
         if not self.main_file:
