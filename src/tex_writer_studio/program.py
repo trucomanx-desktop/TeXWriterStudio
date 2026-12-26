@@ -118,7 +118,7 @@ DEFAULT_CONTENT = {
         "cut": "Cut",
         "copy": "Copy",
         "paste": "Paste",
-        "pdf_tooltip": "PDF preview. Double-click to jump to the source; right-click for options. Use Ctrl + mouse wheel to change zoom.",
+        #"pdf_tooltip": "PDF preview. Double-click to jump to the source; right-click for options. Use Ctrl + mouse wheel to change zoom.",
         "pdf_context_go_to_source": "Go to source code",
         "pdf_context_open_external": "Open PDF in system viewer",
         "pdf_window_title": "PDF Preview — SyncTeX",
@@ -1030,7 +1030,7 @@ class PdfCanvas(QWidget):
         self.zoom = 1.0
         self.marker = None
         self.setStyleSheet("background:#555;")
-        self.setToolTip(ui_text("pdf_tooltip"))
+        #self.setToolTip(ui_text("pdf_tooltip"))
 
     def set_pages(self, pages, page_sizes):
         self.pages = pages
