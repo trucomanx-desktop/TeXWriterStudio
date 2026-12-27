@@ -24,7 +24,7 @@ from PyQt5.QtGui import (
 from PyQt5.QtWidgets import (
     QApplication, QCheckBox, QColorDialog, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QFontComboBox, QHBoxLayout, QLabel,
     QMainWindow, QInputDialog, QMessageBox, QPlainTextEdit, QLineEdit, QListWidget, QListWidgetItem, QScrollArea, QSpinBox, QSplitter,
-    QTabWidget, QTabBar, QTextEdit, QToolBar, QVBoxLayout, QGridLayout, QWidget, QAction, QStatusBar, QSizePolicy, QMenu, QProgressBar,
+    QTabWidget, QTabBar, QTextEdit, QToolBar, QVBoxLayout, QGridLayout, QWidget, QAction, QStatusBar, QSizePolicy, QMenu, QProgressBar, QPushButton,
 )
 
 import tex_writer_studio.about as about
@@ -32,6 +32,7 @@ import tex_writer_studio.modules.configure as configure
 from tex_writer_studio.modules.resources import resource_path
 
 from tex_writer_studio.modules.wabout import show_about_window
+from tex_writer_studio.markers import MarkerStore, make_pdf_anchor, normalize_text
 from tex_writer_studio.desktop import (
     create_desktop_file,
     create_desktop_directory,
@@ -95,6 +96,7 @@ DEFAULT_CONTENT = {
     "current_line_color": "#808080",
     "current_line_intensity": 10,
     "flash_duration_ms": 720,
+    "marker_separators": [",", ";", ".\n"],
     "activate_editor_on_pdf_click": True,
     "activate_pdf_on_editor_click": True,
     "command": "pdflatex -synctex=1 -interaction=nonstopmode -file-line-error %filename%",
@@ -121,6 +123,16 @@ DEFAULT_CONTENT = {
         #"pdf_tooltip": "PDF preview. Double-click to jump to the source; right-click for options. Use Ctrl + mouse wheel to change zoom.",
         "pdf_context_go_to_source": "Go to source code",
         "pdf_context_open_external": "Open PDF in system viewer",
+        "marker_add": "Add marker",
+        "marker_list": "Markers ({count})",
+        "marker_missing": "Not found ({count})",
+        "marker_reposition": "Reposition",
+        "marker_delete": "Delete marker",
+        "marker_edit": "Edit marker",
+        "marker_dialog_title": "Marker",
+        "marker_title_prompt": "Title:",
+        "marker_comment_prompt": "Comment:",
+        "marker_place_hint": "Click the new position for this marker",
         "pdf_window_title": "PDF Preview — SyncTeX",
         "pdf_zoom_hint": "Ctrl + mouse wheel: zoom",
         "pdf_zoom_status": "{pages} page(s) — Ctrl + mouse wheel to zoom",
@@ -831,6 +843,7 @@ class LineNumberArea(QWidget):
 
 class EditorWithGutter(CodeEditor):
     rightClicked = pyqtSignal(int, int)
+    addMarkerRequested = pyqtSignal(str, int, int)
 
     def __init__(self, settings):
         super().__init__(settings)
@@ -914,6 +927,15 @@ class EditorWithGutter(CodeEditor):
         remove_comment = menu.addAction(ui_text("editor_remove_comment"))
         remove_comment.setEnabled(selected)
         remove_comment.triggered.connect(self.remove_percent_comment)
+        if selected:
+            add_marker = menu.addAction(ui_text("marker_add"))
+            add_marker.triggered.connect(
+                lambda: self.addMarkerRequested.emit(
+                    self.textCursor().selectedText(),
+                    self.textCursor().selectionStart(),
+                    self.textCursor().selectionEnd(),
+                )
+            )
         menu.addSeparator()
         jump = menu.addAction(ui_text("editor_go_to_pdf"))
         jump.triggered.connect(self.emit_right_click_position)
@@ -1020,6 +1042,9 @@ class EditorWithGutter(CodeEditor):
 
 class PdfCanvas(QWidget):
     clicked = pyqtSignal(int, float, float)
+    markerPlaced = pyqtSignal(int, float, float)
+    markerActivated = pyqtSignal(str)
+    addMarkerRequested = pyqtSignal(int, float, float)
     openPdfRequested = pyqtSignal()
     zoomChanged = pyqtSignal(float)
 
@@ -1029,6 +1054,8 @@ class PdfCanvas(QWidget):
         self.page_sizes = []
         self.zoom = 1.0
         self.marker = None
+        self.markers = []
+        self.placing_marker = False
         self.setStyleSheet("background:#555;")
         #self.setToolTip(ui_text("pdf_tooltip"))
 
@@ -1037,10 +1064,14 @@ class PdfCanvas(QWidget):
         self.page_sizes = page_sizes
         self.update()
 
+    def set_markers(self, markers):
+        self.markers = list(markers)
+        self.update()
+
     def set_content_size(self, width):
         if not self.pages:
             return
-        content_width = max(width, max(page.width() for page in self.pages) + 40)
+        content_width = max(width, max(page.width() for page in self.pages) + 60)
         content_height = 24 + sum(page.height() + 24 for page in self.pages)
         self.resize(content_width, content_height)
         self.update()
@@ -1055,9 +1086,21 @@ class PdfCanvas(QWidget):
         for index, page in enumerate(self.pages, 1):
             w = page.width()
             h = page.height()
-            x = max(12, (self.width() - w) // 2)
+            x = max(24, (self.width() - w) // 2)
             p.fillRect(x + 3, y + 3, w, h, QColor("#333"))
             p.drawImage(x, y, page)
+            for marker in self.markers:
+                if not marker.get("found", True) or int(marker.get("page", 0)) != index:
+                    continue
+                ps = self.page_sizes[index - 1]
+                mx = float(marker.get("x", 0)) * w / ps[0]
+                my = float(marker.get("y", 0)) * h / ps[1]
+                # The icon is outside the page text area, aligned with its line.
+                p.setPen(QColor("#222222"))
+                p.setBrush(QColor("#ffd166"))
+                p.drawEllipse(int(x - 17), int(y + my) - 8, 16, 16)
+                p.setPen(QColor("#222222"))
+                p.drawText(int(x - 17), int(y + my) - 8, 16, 16, Qt.AlignCenter, "★")
             if self.marker and self.marker[0] == index:
                 _, mx, my = self.marker
                 ps = self.page_sizes[index - 1]
@@ -1073,7 +1116,7 @@ class PdfCanvas(QWidget):
         for i, page in enumerate(self.pages):
             h = page.height()
             w = page.width()
-            x = max(12, (self.width() - w) // 2)
+            x = max(24, (self.width() - w) // 2)
             if y >= 0 and y < h and x <= pos.x() <= x + w:
                 # SyncTeX coordinates use PDF points from page top-left.
                 ps = self.page_sizes[i]
@@ -1081,8 +1124,41 @@ class PdfCanvas(QWidget):
             y -= h + 24
 
     def mousePressEvent(self, e):
+        position = self.page_position_at(e.pos())
+        if e.button() == Qt.LeftButton and position is None:
+            page_y = 12
+            for index, page in enumerate(self.pages, 1):
+                page_x = max(24, (self.width() - page.width()) // 2)
+                ps = self.page_sizes[index - 1]
+                for marker in self.markers:
+                    if int(marker.get("page", 0)) != index:
+                        continue
+                    marker_y = page_y + float(marker.get("y", 0)) * page.height() / ps[1]
+                    if page_x - 20 <= e.pos().x() <= page_x and abs(e.pos().y() - marker_y) <= 10:
+                        self.markerActivated.emit(marker["id"])
+                        e.accept()
+                        return
+                page_y += page.height() + 24
+        if e.button() == Qt.LeftButton and position:
+            if self.placing_marker:
+                self.placing_marker = False
+                self.markerPlaced.emit(*position)
+                e.accept()
+                return
+            page, x_pdf, y_pdf = position
+            page_y = 12 + sum(p.height() + 24 for p in self.pages[:page - 1])
+            local_y = e.pos().y() - page_y
+            page_width = self.pages[page - 1].width()
+            page_x = max(24, (self.width() - page_width) // 2)
+            for marker in self.markers:
+                if marker.get("found", True) and int(marker.get("page", 0)) == page:
+                    ps = self.page_sizes[page - 1]
+                    marker_y = float(marker.get("y", 0)) * self.pages[page - 1].height() / ps[1]
+                    if abs(marker_y - local_y) <= 11 and e.pos().x() < page_x:
+                        self.markerActivated.emit(marker["id"])
+                        e.accept()
+                        return
         if e.button() == Qt.RightButton:
-            position = self.page_position_at(e.pos())
             if position:
                 menu = QMenu(self)
                 menu.setStyleSheet(
@@ -1095,6 +1171,8 @@ class PdfCanvas(QWidget):
                 )
                 action = menu.addAction(ui_text("pdf_context_go_to_source"))
                 action.triggered.connect(lambda: self.clicked.emit(*position))
+                add_marker = menu.addAction(ui_text("marker_add"))
+                add_marker.triggered.connect(lambda: self.addMarkerRequested.emit(*position))
                 menu.addSeparator()
                 open_pdf = menu.addAction(ui_text("pdf_context_open_external"))
                 open_pdf.triggered.connect(self.openPdfRequested.emit)
@@ -1124,6 +1202,9 @@ class PdfCanvas(QWidget):
 
 
 class PdfWindow(QMainWindow):
+    markerAction = pyqtSignal(str, str)
+    markerAddRequested = pyqtSignal(int, float, float)
+    markerPlacementRequested = pyqtSignal(str)
     def __init__(self, settings):
         super().__init__()
         self.settings = settings
@@ -1136,10 +1217,32 @@ class PdfWindow(QMainWindow):
         self.setWindowTitle(ui_text("pdf_window_title"))
         self.canvas = PdfCanvas()
         self.canvas.zoomChanged.connect(self.zoom_changed)
+        self.canvas.markerPlaced.connect(self.marker_placed)
+        self.canvas.markerActivated.connect(self.show_marker_icon_menu)
+        self.canvas.addMarkerRequested.connect(self.markerAddRequested.emit)
         self.scroll = QScrollArea()
         self.scroll.setWidget(self.canvas)
         self.scroll.setWidgetResizable(False)
-        self.setCentralWidget(self.scroll)
+        container = QWidget()
+        layout = QVBoxLayout(container)
+        layout.setContentsMargins(6, 6, 6, 6)
+        toolbar = QHBoxLayout()
+        self.add_marker_button = QPushButton(ui_text("marker_add"))
+        self.add_marker_button.clicked.connect(lambda: self.markerPlacementRequested.emit("new"))
+        toolbar.addWidget(self.add_marker_button)
+        self.markers_button = QPushButton()
+        self.missing_button = QPushButton()
+        self.markers_button.clicked.connect(lambda: self.show_marker_menu(False))
+        self.missing_button.clicked.connect(lambda: self.show_marker_menu(True))
+        toolbar.addStretch(1)
+        toolbar.addWidget(self.markers_button)
+        toolbar.addWidget(self.missing_button)
+        layout.addLayout(toolbar)
+        layout.addWidget(self.scroll)
+        self.setCentralWidget(container)
+        self.marker_items = []
+        self.pending_marker_id = None
+        self.update_markers([])
         self.setMinimumSize(600, 700)
         self.canvas.zoom = float(settings.value("pdf_zoom", CONFIG["pdf_zoom"]))
         self.statusBar().showMessage(ui_text("pdf_zoom_hint"))
@@ -1168,6 +1271,64 @@ class PdfWindow(QMainWindow):
                     ui_text("pdf_unavailable_message", error=ex),
                 )
             return False
+
+    def update_markers(self, markers):
+        self.marker_items = sorted(markers, key=lambda marker: (int(marker.get("page", 0)), marker.get("title", "").casefold()))
+        found = [m for m in self.marker_items if m.get("found", True)]
+        missing = [m for m in self.marker_items if not m.get("found", True)]
+        self.markers_button.setText(ui_text("marker_list", count=len(found)))
+        self.missing_button.setText(ui_text("marker_missing", count=len(missing)))
+        self.canvas.set_markers(found)
+
+    def show_marker_menu(self, missing):
+        items = [m for m in self.marker_items if not m.get("found", True)] if missing else [m for m in self.marker_items if m.get("found", True)]
+        menu = QMenu(self)
+        for marker in items:
+            page = marker.get("page", "?")
+            title = marker.get("title") or "(untitled)"
+            submenu = menu.addMenu(f"{title} — p. {page}")
+            if not missing:
+                go = submenu.addAction(f"Go to page {page}")
+                go.triggered.connect(lambda checked=False, m=marker: self.go_marker(m))
+                edit = submenu.addAction(ui_text("marker_edit"))
+                edit.triggered.connect(lambda checked=False, m=marker: self.markerAction.emit("edit", m["id"]))
+            reposition = submenu.addAction(ui_text("marker_reposition"))
+            reposition.triggered.connect(lambda checked=False, m=marker: self.markerPlacementRequested.emit(m["id"]))
+            delete = submenu.addAction(ui_text("marker_delete"))
+            delete.triggered.connect(lambda checked=False, m=marker: self.markerAction.emit("delete", m["id"]))
+        if items:
+            menu.exec_(self.sender().mapToGlobal(self.sender().rect().bottomLeft()))
+
+    def show_marker_icon_menu(self, marker_id):
+        marker = next((item for item in self.marker_items if item.get("id") == marker_id), None)
+        if marker is None:
+            return
+        menu = QMenu(self)
+        menu.addAction(ui_text("marker_edit"), lambda: self.markerAction.emit("edit", marker_id))
+        menu.addAction(ui_text("marker_reposition"), lambda: self.markerPlacementRequested.emit(marker_id))
+        menu.addAction(ui_text("marker_delete"), lambda: self.markerAction.emit("delete", marker_id))
+        menu.exec_(self.cursor().pos())
+
+    def go_marker(self, marker):
+        self.go_position(int(marker["page"]), float(marker["x"]), float(marker["y"]))
+        QTimer.singleShot(800, self.clear_position_flash)
+
+    def clear_position_flash(self):
+        self.canvas.marker = None
+        self.canvas.update()
+
+    def marker_placed(self, page, x, y):
+        marker_id = self.pending_marker_id
+        self.pending_marker_id = None
+        if marker_id == "new":
+            self.markerAddRequested.emit(page, x, y)
+        elif marker_id:
+            self.markerAction.emit(f"reposition:{page}:{x}:{y}", marker_id)
+
+    def start_marker_placement(self, marker_id="new"):
+        self.pending_marker_id = marker_id
+        self.canvas.placing_marker = True
+        self.statusBar().showMessage(ui_text("marker_place_hint"), 5000)
 
     def render_pages(self):
         if not self.document:
@@ -1845,6 +2006,7 @@ class MainWindow(QMainWindow):
             else str(Path.home())
         )
         self.pdf_window = PdfWindow(self.settings)
+        self.marker_store = MarkerStore()
         self.process = None
         self.main_file = None
         self.compiling_main_file = None
@@ -1933,6 +2095,9 @@ class MainWindow(QMainWindow):
         self.status.addPermanentWidget(progress_container)
         self.pdf_window.canvas.clicked.connect(self.pdf_clicked)
         self.pdf_window.canvas.openPdfRequested.connect(self.open_pdf_external)
+        self.pdf_window.markerAddRequested.connect(self.add_pdf_marker)
+        self.pdf_window.markerPlacementRequested.connect(self.pdf_window.start_marker_placement)
+        self.pdf_window.markerAction.connect(self.handle_pdf_marker_action)
         self.create_actions()
         self.create_actions_codes()
         self.toolbar.setObjectName("mainToolbar")
@@ -2288,6 +2453,7 @@ class MainWindow(QMainWindow):
             self.untitled_names[ed] = self.next_untitled_name()
         ed.sourceChanged.connect(self.update_position)
         ed.rightClicked.connect(self.sync_source_to_pdf_at)
+        ed.addMarkerRequested.connect(lambda text, start, end, editor=ed: self.add_editor_marker(editor, text, start, end))
         ed.setContextMenuPolicy(Qt.PreventContextMenu)
         ed.textChanged.connect(lambda e=ed: self.on_editor_text_changed(e))
         ed.setPlainText(text)
@@ -2300,6 +2466,7 @@ class MainWindow(QMainWindow):
         self.update_tab_label(ed)
         if path and Path(path).suffix.lower() == ".tex" and self.main_file is None:
             self.main_file = self.editors[ed]
+            self.load_markers_for_main()
             self.update_tab_label(ed)
             self.watch_main_pdf()
         self.refresh_title()
@@ -2659,6 +2826,7 @@ class MainWindow(QMainWindow):
             self.watch_file(path)
             if path == self._pdf_watch_path:
                 if self.pdf_window.load_pdf(path, show_error=False):
+                    self.refresh_marker_locations()
                     self._signatures[path] = current
                     self._pdf_reload_attempts = 0
                     self.show_pdf()
@@ -2753,6 +2921,7 @@ class MainWindow(QMainWindow):
             self._signatures[path] = self.file_signature(path)
             self.watch_file(path)
             if main_file_changed:
+                self.load_markers_for_main()
                 self.watch_main_pdf()
                 for open_editor in self.editors:
                     self.update_tab_label(open_editor)
@@ -2780,12 +2949,14 @@ class MainWindow(QMainWindow):
             )
             return
         self.main_file = path
+        self.load_markers_for_main()
         for ed in self.editors:
             self.update_tab_label(ed)
         self.watch_main_pdf()
         pdf = str(Path(path).with_suffix(".pdf"))
         if Path(pdf).exists():
             self.pdf_window.load_pdf(pdf)
+            self.refresh_marker_locations()
         self.refresh_title()
         self.status.showMessage(
             ui_text("status_main_file_template", path=path), 4000
@@ -2937,6 +3108,7 @@ class MainWindow(QMainWindow):
             self._external_pending.discard(resolved_pdf)
             self.watch_main_pdf()
             self.pdf_window.load_pdf(pdf)
+            self.refresh_marker_locations()
             self.show_pdf()
             self.status.showMessage(ui_text("status_compile_success"), 5000)
             result = "Compilation completed."
@@ -3076,6 +3248,145 @@ class MainWindow(QMainWindow):
             return
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(pdf.resolve())))
 
+    def load_markers_for_main(self):
+        self.marker_store.load(self.main_file)
+        self.refresh_marker_locations()
+
+    def refresh_marker_locations(self):
+        if not self.marker_store.path:
+            self.pdf_window.update_markers([])
+            return
+        document = self.pdf_window.document
+        if document:
+            for marker in self.marker_store.items:
+                anchor = normalize_text(marker.get("anchor", ""))
+                if not anchor:
+                    marker["found"] = bool(marker.get("page"))
+                    continue
+                if marker.get("kind") == "editor":
+                    source_path = marker.get("source")
+                    source_text = ""
+                    source_editor = next((ed for ed, path in self.editors.items() if path == source_path), None)
+                    try:
+                        source_text = source_editor.toPlainText() if source_editor else Path(source_path).read_text(encoding="utf-8")
+                    except (OSError, TypeError):
+                        marker["found"] = False
+                        continue
+                    anchor_pattern = r"\s+".join(re.escape(part) for part in anchor.split())
+                    occurrences = list(re.finditer(anchor_pattern, source_text, re.IGNORECASE))
+                    if occurrences:
+                        old_line = int(marker.get("source_line", 1))
+                        context = marker.get("context", "")
+                        def occurrence_key(match):
+                            prefix = source_text[:match.start()]
+                            headings = list(re.finditer(r"\\(?:part|chapter|section|subsection|subsubsection)\*?\s*\{([^}]*)\}", prefix))
+                            heading = headings[-1].group(1) if headings else ""
+                            return (0 if not context or heading == context else 1, abs(prefix.count("\n") + 1 - old_line))
+                        occurrence = min(occurrences, key=occurrence_key)
+                        source_line = source_text[:occurrence.start()].count("\n") + 1
+                        marker["source_line"] = source_line
+                        # SyncTeX maps the current source line into the freshly compiled PDF.
+                        source_file = str(Path(source_path).resolve())
+                        synctex_output = self.synctex(["view", "-i", f"{source_line}:1:{source_file}", "-o", str(Path(self.main_file).with_suffix(".pdf"))])
+                        sync_match = re.search(r"Page:\s*(\d+).*?x:\s*([\d.]+).*?y:\s*([\d.]+)", synctex_output, re.S)
+                        if sync_match:
+                            marker.update(page=int(sync_match.group(1)), x=float(sync_match.group(2)), y=float(sync_match.group(3)), found=True)
+                            continue
+                    marker["found"] = False
+                    continue
+                match = None
+                for page_number, page in enumerate(document, 1):
+                    try:
+                        hits = page.search_for(anchor)
+                    except Exception:
+                        hits = []
+                    if hits:
+                        match = (page_number, hits[0])
+                        break
+                if match:
+                    page_number, rect = match
+                    marker.update(page=page_number, x=float(rect.x0), y=float(rect.y0), found=True)
+                else:
+                    marker["found"] = False
+            self.marker_store.save()
+        self.pdf_window.update_markers(self.marker_store.items)
+
+    def marker_dialog(self, title="", comment=""):
+        dialog = QDialog(self)
+        dialog.setWindowTitle(ui_text("marker_dialog_title"))
+        layout = QVBoxLayout(dialog)
+        form = QFormLayout()
+        title_edit = QLineEdit(title)
+        comment_edit = QTextEdit()
+        comment_edit.setPlainText(comment)
+        comment_edit.setMinimumSize(420, 220)
+        form.addRow(ui_text("marker_title_prompt"), title_edit)
+        form.addRow(ui_text("marker_comment_prompt"), comment_edit)
+        layout.addLayout(form)
+        buttons = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        layout.addWidget(buttons)
+        title_edit.setFocus()
+        if dialog.exec_() != QDialog.Accepted:
+            return None
+        return title_edit.text().strip(), comment_edit.toPlainText()
+
+    def add_editor_marker(self, editor, selected_text, start, end):
+        if not self.main_file:
+            return
+        data = self.marker_dialog()
+        if data is None:
+            return
+        path = self.editors.get(editor) or self.main_file
+        block = editor.document().findBlock(start)
+        heading = ""
+        for prior in re.finditer(r"\\(?:part|chapter|section|subsection|subsubsection)\*?\s*\{([^}]*)\}", editor.toPlainText()[:start]):
+            heading = prior.group(1)
+        marker = self.marker_store.add(
+            title=data[0], comment=data[1], kind="editor",
+            anchor=normalize_text(selected_text.replace("\u2029", " ")),
+            context=heading, source=str(path), source_line=block.blockNumber() + 1,
+            page=1, x=0.0, y=0.0, found=False,
+        )
+        self.refresh_marker_locations()
+
+    def add_pdf_marker(self, page_number, x, y):
+        if not self.main_file or not self.pdf_window.document:
+            return
+        page = self.pdf_window.document[page_number - 1]
+        anchor = make_pdf_anchor(page, x, y, CONFIG.get("marker_separators", [",", ";", ".\\n"]))
+        data = self.marker_dialog()
+        if data is None:
+            return
+        self.marker_store.add(
+            title=data[0], comment=data[1], kind="pdf", anchor=anchor,
+            page=page_number, x=x, y=y, found=True,
+        )
+        self.refresh_marker_locations()
+
+    def handle_pdf_marker_action(self, action, marker_id):
+        marker = next((item for item in self.marker_store.items if item.get("id") == marker_id), None)
+        if marker is None:
+            return
+        if action == "delete":
+            self.marker_store.items.remove(marker)
+            self.marker_store.save()
+            self.refresh_marker_locations()
+        elif action == "edit":
+            data = self.marker_dialog(marker.get("title", ""), marker.get("comment", ""))
+            if data is not None:
+                marker.update(title=data[0], comment=data[1])
+                self.marker_store.save()
+                self.refresh_marker_locations()
+        elif action.startswith("reposition:"):
+            _, page_number, x, y = action.split(":", 3)
+            page_number, x, y = int(page_number), float(x), float(y)
+            page = self.pdf_window.document[page_number - 1]
+            marker.update(page=page_number, x=x, y=y, anchor=make_pdf_anchor(page, x, y, CONFIG.get("marker_separators", [",", ";", ".\\n"])), kind="pdf", found=True)
+            self.marker_store.save()
+            self.refresh_marker_locations()
+
     def pdf_clicked(self, page, x, y):
         if not self.main_file:
             return
@@ -3145,6 +3456,7 @@ class MainWindow(QMainWindow):
         if m:
             if self.pdf_window.pdf_path != str(Path(pdf).resolve()):
                 self.pdf_window.load_pdf(pdf)
+                self.refresh_marker_locations()
             self.activate_pdf()
             self.pdf_window.go_position(
                 int(m.group(1)), float(m.group(2)), float(m.group(3))
