@@ -1068,6 +1068,49 @@ class PdfCanvas(QWidget):
         self.markers = list(markers)
         self.update()
 
+    def draw_marker_symbol(
+                            self,
+                            painter,
+                            left,
+                            top,
+                            icon_size=24
+                        ):
+        icon = QIcon(resource_path("icons", "marker.svg"))
+        icon.paint(painter, QRect(int(left), int(top), icon_size, icon_size))
+        
+    def draw_marker_symbol_old(
+                            self,
+                            painter,
+                            left,
+                            top,
+                            outline_color="#222222",
+                            fill_color="#ffd166",
+                            symbol_color="#222222",
+                            symbol="★",
+                        ):
+        painter.setPen(QColor(outline_color))
+        painter.setBrush(QColor(fill_color))
+        painter.drawEllipse(int(left), int(top), 16, 16)
+        painter.setPen(QColor(symbol_color))
+        painter.drawText(int(left), int(top), 16, 16, Qt.AlignCenter, symbol)
+
+    def draw_position_highlight(self,
+                                painter,
+                                center_x,
+                                center_y,
+                                pen_color="#ff3b30",
+                                brush_color=(255, 59, 48, 100),
+                                radius=7,
+                            ):
+        painter.setPen(QColor(pen_color))
+        painter.setBrush(QColor(*brush_color))
+        painter.drawEllipse(
+            int(center_x) - radius,
+            int(center_y) - radius,
+            radius * 2,
+            radius * 2,
+        )
+
     def set_content_size(self, width):
         if not self.pages:
             return
@@ -1089,6 +1132,7 @@ class PdfCanvas(QWidget):
             x = max(24, (self.width() - w) // 2)
             p.fillRect(x + 3, y + 3, w, h, QColor("#333"))
             p.drawImage(x, y, page)
+            
             for marker in self.markers:
                 if not marker.get("found", True) or int(marker.get("page", 0)) != index:
                     continue
@@ -1096,19 +1140,15 @@ class PdfCanvas(QWidget):
                 mx = float(marker.get("x", 0)) * w / ps[0]
                 my = float(marker.get("y", 0)) * h / ps[1]
                 # The icon is outside the page text area, aligned with its line.
-                p.setPen(QColor("#222222"))
-                p.setBrush(QColor("#ffd166"))
-                p.drawEllipse(int(x - 17), int(y + my) - 8, 16, 16)
-                p.setPen(QColor("#222222"))
-                p.drawText(int(x - 17), int(y + my) - 8, 16, 16, Qt.AlignCenter, "★")
+                self.draw_marker_symbol(p, x - 17, y + my - 8)
+            
             if self.marker and self.marker[0] == index:
                 _, mx, my = self.marker
                 ps = self.page_sizes[index - 1]
                 mx *= w / ps[0]
                 my *= h / ps[1]
-                p.setPen(QColor("#ff3b30"))
-                p.setBrush(QColor(255, 59, 48, 100))
-                p.drawEllipse(int(x + mx) - 7, int(y + my) - 7, 14, 14)
+                
+                self.draw_position_highlight(p, x + mx, y + my)
             y += h + 24
 
     def page_position_at(self, pos):
