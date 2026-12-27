@@ -1094,21 +1094,24 @@ class PdfCanvas(QWidget):
         painter.setPen(QColor(symbol_color))
         painter.drawText(int(left), int(top), 16, 16, Qt.AlignCenter, symbol)
 
-    def draw_position_highlight(self,
-                                painter,
-                                center_x,
-                                center_y,
-                                pen_color="#ff3b30",
-                                brush_color=(255, 59, 48, 100),
-                                radius=7,
-                            ):
+    def draw_position_highlight(
+        self,
+        painter,
+        center_x,
+        center_y,
+        highlight_size=14,
+        pen_color="#ff3b30",
+        brush_color=(255, 59, 48, 100),
+    ):
+        """Draw the temporary red circle around the current PDF position."""
         painter.setPen(QColor(pen_color))
         painter.setBrush(QColor(*brush_color))
+        half_size = highlight_size // 2
         painter.drawEllipse(
-            int(center_x) - radius,
-            int(center_y) - radius,
-            radius * 2,
-            radius * 2,
+            int(center_x) - half_size,
+            int(center_y) - half_size,
+            highlight_size,
+            highlight_size,
         )
 
     def set_content_size(self, width):
