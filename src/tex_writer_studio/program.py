@@ -921,14 +921,23 @@ class EditorWithGutter(CodeEditor):
         self.add_clipboard_actions(menu)
         menu.addSeparator()
         selected = self.textCursor().hasSelection()
-        add_comment = menu.addAction(ui_text("editor_add_comment"))
+        
+        # ADD COMMENT
+        add_comment = menu.addAction(   QIcon(resource_path("icons", "add.svg")),
+                                        ui_text("editor_add_comment") )
         add_comment.setEnabled(selected)
         add_comment.triggered.connect(self.add_percent_comment)
-        remove_comment = menu.addAction(ui_text("editor_remove_comment"))
+        
+        # REM COMMENT
+        remove_comment = menu.addAction(QIcon(resource_path("icons", "delete.svg")),
+                                        ui_text("editor_remove_comment") )
         remove_comment.setEnabled(selected)
         remove_comment.triggered.connect(self.remove_percent_comment)
+        
         if selected:
-            add_marker = menu.addAction(ui_text("marker_add"))
+            # ADD MARKER
+            add_marker = menu.addAction(QIcon(resource_path("icons", "marker.svg")),
+                                        ui_text("marker_add") )
             add_marker.triggered.connect(
                 lambda: self.addMarkerRequested.emit(
                     self.textCursor().selectedText(),
@@ -937,8 +946,12 @@ class EditorWithGutter(CodeEditor):
                 )
             )
         menu.addSeparator()
-        jump = menu.addAction(ui_text("editor_go_to_pdf"))
+        
+        # GO TO PDF
+        jump = menu.addAction(  QIcon(resource_path("icons", "pdf1.svg")),
+                                ui_text("editor_go_to_pdf") )
         jump.triggered.connect(self.emit_right_click_position)
+        
         return menu
 
     def add_percent_comment(self):
@@ -1009,13 +1022,22 @@ class EditorWithGutter(CodeEditor):
 
     def add_clipboard_actions(self, menu):
         selected = self.textCursor().hasSelection()
-        cut = menu.addAction(ui_text("cut"))
+        
+        # CUT
+        cut = menu.addAction(   QIcon(resource_path("icons", "cut.svg")),
+                                ui_text("cut") )
         cut.setEnabled(selected)
         cut.triggered.connect(self.cut)
-        copy = menu.addAction(ui_text("copy"))
+        
+        # COPY
+        copy = menu.addAction(  QIcon(resource_path("icons", "copy.svg")),
+                                ui_text("copy") )
         copy.setEnabled(selected)
         copy.triggered.connect(self.copy)
-        paste = menu.addAction(ui_text("paste"))
+        
+        # PASTE
+        paste = menu.addAction( QIcon(resource_path("icons", "paste.svg")),
+                                ui_text("paste") )
         paste.setEnabled(bool(QApplication.clipboard().text()))
         paste.triggered.connect(self.paste)
 
@@ -1208,17 +1230,26 @@ class PdfCanvas(QWidget):
                     "QMenu { background-color: #252526; color: #f1f1f1; "
                     "border: 1px solid #555; padding: 4px; }"
                     "QMenu::item { background-color: transparent; color: #f1f1f1; "
-                    "padding: 6px 24px; }"
+                    "padding: 6px 6px; }"
                     "QMenu::item:selected { background-color: #0e639c; color: #ffffff; }"
                     "QMenu::item:disabled { color: #858585; }"
                 )
-                action = menu.addAction(ui_text("pdf_context_go_to_source"))
+                
+                
+                action = menu.addAction(QIcon(resource_path("icons", "tex.svg")),
+                                        ui_text("pdf_context_go_to_source") )
                 action.triggered.connect(lambda: self.clicked.emit(*position))
-                add_marker = menu.addAction(ui_text("marker_add"))
+                
+                add_marker = menu.addAction(QIcon(resource_path("icons", "marker.svg")),
+                                            ui_text("marker_add") )
                 add_marker.triggered.connect(lambda: self.addMarkerRequested.emit(*position))
+                
                 menu.addSeparator()
-                open_pdf = menu.addAction(ui_text("pdf_context_open_external"))
+                
+                open_pdf = menu.addAction(  QIcon(resource_path("icons", "pdf1.svg")),
+                                            ui_text("pdf_context_open_external") )
                 open_pdf.triggered.connect(self.openPdfRequested.emit)
+                
                 menu.exec_(self.mapToGlobal(e.pos()))
                 e.accept()
                 return
@@ -1273,10 +1304,13 @@ class PdfWindow(QMainWindow):
         self.add_marker_button = QPushButton(ui_text("marker_add"))
         self.add_marker_button.clicked.connect(lambda: self.markerPlacementRequested.emit("new"))
         toolbar.addWidget(self.add_marker_button)
+        
         self.markers_button = QPushButton()
-        self.missing_button = QPushButton()
         self.markers_button.clicked.connect(lambda: self.show_marker_menu(False))
+        
+        self.missing_button = QPushButton()
         self.missing_button.clicked.connect(lambda: self.show_marker_menu(True))
+        
         toolbar.addStretch(1)
         toolbar.addWidget(self.markers_button)
         toolbar.addWidget(self.missing_button)
@@ -1329,15 +1363,27 @@ class PdfWindow(QMainWindow):
         for marker in items:
             page = marker.get("page", "?")
             title = marker.get("title") or "(untitled)"
-            submenu = menu.addMenu(f"{title} — p. {page}")
+            submenu = menu.addMenu( QIcon(resource_path("icons", "rightarrow.png")),
+                                    f"{title} — p. {page}")
             if not missing:
-                go = submenu.addAction(f"Go to page {page}")
+                # GO menu
+                go = submenu.addAction( QIcon(resource_path("icons", "marker.svg")),
+                                        f"Go to page {page}")
                 go.triggered.connect(lambda checked=False, m=marker: self.go_marker(m))
-                edit = submenu.addAction(ui_text("marker_edit"))
+                
+                # Edit menu
+                edit = submenu.addAction(   QIcon(resource_path("icons", "edit.png")),
+                                            ui_text("marker_edit"))
                 edit.triggered.connect(lambda checked=False, m=marker: self.markerAction.emit("edit", m["id"]))
-            reposition = submenu.addAction(ui_text("marker_reposition"))
+                
+            # reposition menu
+            reposition = submenu.addAction( QIcon(resource_path("icons", "reposition.svg")),
+                                            ui_text("marker_reposition"))
             reposition.triggered.connect(lambda checked=False, m=marker: self.markerPlacementRequested.emit(m["id"]))
-            delete = submenu.addAction(ui_text("marker_delete"))
+            
+            # delete menu
+            delete = submenu.addAction( QIcon(resource_path("icons", "delete.svg")),
+                                        ui_text("marker_delete"))
             delete.triggered.connect(lambda checked=False, m=marker: self.markerAction.emit("delete", m["id"]))
         if items:
             menu.exec_(self.sender().mapToGlobal(self.sender().rect().bottomLeft()))
@@ -1347,9 +1393,21 @@ class PdfWindow(QMainWindow):
         if marker is None:
             return
         menu = QMenu(self)
-        menu.addAction(ui_text("marker_edit"), lambda: self.markerAction.emit("edit", marker_id))
-        menu.addAction(ui_text("marker_reposition"), lambda: self.markerPlacementRequested.emit(marker_id))
-        menu.addAction(ui_text("marker_delete"), lambda: self.markerAction.emit("delete", marker_id))
+        # Edit menu
+        menu.addAction( QIcon(resource_path("icons", "edit.png")),
+                        ui_text("marker_edit"), 
+                        lambda: self.markerAction.emit("edit", marker_id))
+        
+        # Reposition menu
+        menu.addAction( QIcon(resource_path("icons", "reposition.svg")),
+                        ui_text("marker_reposition"), 
+                        lambda: self.markerPlacementRequested.emit(marker_id))
+        
+        # Delete menu
+        menu.addAction( QIcon(resource_path("icons", "delete.svg")),
+                        ui_text("marker_delete"), 
+                        lambda: self.markerAction.emit("delete", marker_id))
+        
         menu.exec_(self.cursor().pos())
 
     def go_marker(self, marker):
@@ -1708,25 +1766,44 @@ class TerminalWidget(QWidget):
     def build_context_menu(self, source_widget):
         """Build the popup menu in sections so terminal actions stay easy to extend."""
         menu = QMenu(self)
-        change_dir = menu.addAction(ui_text("terminal_change_folder"))
+        
+        # Change folder
+        change_dir = menu.addAction(QIcon(resource_path("icons", "folder-move-to.svg")),
+                                    ui_text("terminal_change_folder") )
         change_dir.setEnabled(bool(getattr(self.window(), "path", None)))
         change_dir.triggered.connect(self.change_to_current_file_folder)
-        pwd = menu.addAction(ui_text("terminal_pwd"))
+        
+        # PWD
+        pwd = menu.addAction(   QIcon(resource_path("icons", "current.svg")),
+                                ui_text("terminal_pwd") )
         pwd.triggered.connect(lambda: self.run_command("pwd"))
         menu.addSeparator()
         if source_widget is self.input:
             selected = bool(self.input.selectedText())
-            cut = menu.addAction(ui_text("cut"))
+            
+            # CUT
+            cut = menu.addAction(   QIcon(resource_path("icons", "cut.svg")),
+                                    ui_text("cut"))
             cut.setEnabled(selected)
             cut.triggered.connect(self.input.cut)
-            copy = menu.addAction(ui_text("copy"))
+            
+            # COPY
+            copy = menu.addAction(  QIcon(resource_path("icons", "copy.svg")),
+                                    ui_text("copy"))
             copy.setEnabled(selected)
             copy.triggered.connect(self.input.copy)
-            paste = menu.addAction(ui_text("paste"))
+            
+            # PASTE
+            paste = menu.addAction( QIcon(resource_path("icons", "paste.svg")),
+                                    ui_text("paste"))
             paste.setEnabled(bool(QApplication.clipboard().text()))
             paste.triggered.connect(self.input.paste)
+            
             menu.addSeparator()
-        clear = menu.addAction(ui_text("terminal_clear_output"))
+        
+        # Terminal clear
+        clear = menu.addAction( QIcon(resource_path("icons", "clear.svg")),
+                                ui_text("terminal_clear_output"))
         clear.triggered.connect(self.output.clear)
         return menu
 
@@ -2336,12 +2413,13 @@ class MainWindow(QMainWindow):
         for a in self.toolbar.actions()[:5]:
             m.addAction(a)
         edit = self.menuBar().addMenu(ui_text("menu_edit"))
-        for label, shortcut, method in (
-            (ui_text("action_cut"), ui_text("shortcut_cut"), "cut"),
-            (ui_text("action_copy"), ui_text("shortcut_copy"), "copy"),
-            (ui_text("action_paste"), ui_text("shortcut_paste"), "paste"),
+        for icon_file, label, shortcut, method in (
+            ("cut.svg", ui_text("action_cut"), ui_text("shortcut_cut"), "cut"),
+            ("copy.svg", ui_text("action_copy"), ui_text("shortcut_copy"), "copy"),
+            ("paste.svg", ui_text("action_paste"), ui_text("shortcut_paste"), "paste"),
         ):
-            action = QAction(label, self)
+            action = QAction(   QIcon(resource_path("icons", icon_file)),
+                                label, self)
             action.setShortcut(shortcut)
             action.setShortcutContext(Qt.WidgetWithChildrenShortcut)
             action.triggered.connect(
@@ -2349,23 +2427,33 @@ class MainWindow(QMainWindow):
             )
             self.addAction(action)
             edit.addAction(action)
+        
         edit.addSeparator()
-        find_action = QAction(ui_text("action_find"), self)
+        
+        # Find
+        find_action = QAction(  QIcon(resource_path("icons", "find.svg")),
+                                ui_text("action_find"), 
+                                self)
         find_action.setShortcut(ui_text("shortcut_find"))
-        find_action.triggered.connect(
-            lambda checked=False: self.show_search_dialog()
-        )
+        find_action.triggered.connect( lambda checked=False: self.show_search_dialog() )
         self.addAction(find_action)
         edit.addAction(find_action)
-        replace_action = QAction(ui_text("action_replace"), self)
+        
+        # Replace
+        replace_action = QAction(   QIcon(resource_path("icons", "find-replace.svg")),
+                                    ui_text("action_replace"), 
+                                    self)
         replace_action.setShortcut(ui_text("shortcut_replace"))
-        replace_action.triggered.connect(
-            lambda checked=False: self.show_search_dialog(focus_replace=True)
-        )
+        replace_action.triggered.connect( lambda checked=False: self.show_search_dialog(focus_replace=True) )
         self.addAction(replace_action)
         edit.addAction(replace_action)
+        
         edit.addSeparator()
-        edit.addAction(ui_text("action_settings"), self.configure)
+        
+        # Settings
+        edit.addAction( QIcon(resource_path("icons", "document-page-setup.png")),
+                        ui_text("action_settings"), 
+                        self.configure)
 
     def on_update_spacer_policy(self):
         """Atualiza a política do espaçador baseado na orientação da toolbar"""
